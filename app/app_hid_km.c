@@ -767,3 +767,4 @@ app_t *app_hid_km_get_instance(void)
     s_app_hid_km.draw          = km_draw;
     return &s_app_hid_km;
 }
+

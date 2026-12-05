@@ -268,12 +268,18 @@ static void game2048_draw(ui_tile_t *tile) {
                                COLOR_DARK, COLOR_BG);
 }
 
-static void game2048_exit(void) { s_game.api = 0; }
+static void game2048_exit(void) {
+     s_game.api = 0;
+ }
 
 static const app_plugin_t s_plugin = {
-    .magic = APP_MAGIC, .version = 0x00010000u, .name = "2048",
-    .init = game2048_init, .update_core1 = game2048_update_core1,
-    .process_touch = game2048_process_touch, .draw = game2048_draw, .exit = game2048_exit,
+    .magic = APP_MAGIC, 
+    .version = 0x00010000u,
+    .name = "2048",
+    .init = game2048_init,
+    .update_core1 = game2048_update_core1,
+    .process_touch = game2048_process_touch,
+    .draw = game2048_draw, .exit = game2048_exit,
 };
 
 const app_plugin_t *game2048_get_descriptor(void) { return &s_plugin; }

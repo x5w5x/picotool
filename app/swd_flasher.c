@@ -77,7 +77,11 @@ static FIL       s_fw_stream;
 static bool      s_fw_stream_open = false;
 static uint32_t  s_firmware_real_size = 0;   /* 文件真实字节数(bin) */
 
-#define FW_STREAM_BUF_SIZE 2048u
+/* ⚡ 必须 >= ALGO 头里的 buffer_size,否则每次 target_call 只能烧更少的
+ * 数据、调用次数翻倍,反而拖慢烧录。Keil 的 STM32F1 FLM 一般是 1024~4096,
+ * 这里取 4096 保证不会成为瓶颈。代价是 .bss 多 4KB(堆 105→101KB,
+ * 对 Game Boy 模拟器的 ~80KB 需求仍有富余)。 */
+#define FW_STREAM_BUF_SIZE 4096u
 static uint8_t   s_fw_rdbuf[FW_STREAM_BUF_SIZE];
 
 /* 前向声明:parse_intel_hex_file 早于这两个函数的定义使用它们 */
@@ -329,7 +333,20 @@ static bool target_call(uint32_t offset, uint32_t r0, uint32_t r1,
     sleep_us(20u);
     bool halted = false;
     s_target_call_stage = 4u;
-    while (timeout_ms-- > 0u) {
+
+    /* ⚡ 轮询等待 ALGO 执行完成。
+     *
+     * 原来这里是:
+     *     while (timeout_ms-- > 0u) { ...; sleep_ms(1); }
+     * 每轮固定睡 1ms —— 而一页的编程往往只要 0.2~0.5ms,于是每次
+     * target_call 都被凑整到 1ms。烧 611KB(每页 1KB,共 611 页)光这一项
+     * 就白等 0.6 秒以上;逻辑分析仪实测到的 1003us 间隔就是它。
+     *
+     * 改成 100us 粒度后,等待精度提升 10 倍。注意超时判断必须改成
+     * 时间基准 —— 原来 timeout_ms-- 数的是迭代次数,直接缩短 sleep
+     * 会让实际超时缩短成原来的 1/10。 */
+    uint64_t deadline_us = time_us_64() + (uint64_t)timeout_ms * 1000u;
+    while (time_us_64() < deadline_us) {
         uint32_t dhcsr = Target_Read(DHCSR);
         if (!s_target_io_ok) return false;
         if (dhcsr & DHCSR_S_HALT) {
@@ -342,7 +359,7 @@ static bool target_call(uint32_t offset, uint32_t r0, uint32_t r1,
             halted = true;
             break;
         }
-        sleep_ms(1);
+        sleep_us(100u);
     }
     if (!halted) {
         if (target_halt(20u)) {
